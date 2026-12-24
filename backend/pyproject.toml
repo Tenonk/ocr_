@@ -1,0 +1,21 @@
+[project]
+name = "ocr-contexte-backend"
+version = "1.0.0"
+description = "API Django : OCR docTR (modèles ONNX) + structuration par LLM"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "django>=5.2,<5.3",
+    "onnxruntime>=1.22",
+    "numpy>=2",
+    "pillow>=11",
+    "pypdfium2>=4.30",
+    "groq>=1.0,<2",
+]
+
+[tool.uv]
+package = false
+
+# Vercel exécute ce script après l'installation des dépendances :
+# les modèles sont téléchargés au build et embarqués dans la fonction.
+[tool.vercel.scripts]
+build = "python telecharger_modeles.py"
