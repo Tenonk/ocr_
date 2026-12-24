@@ -1,4 +1,5 @@
 """Télécharge les deux modèles docTR (format ONNX) dans backend/modeles/."""
+
 import hashlib
 import os
 import sys

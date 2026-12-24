@@ -1,6 +1,6 @@
 [project]
-name = "ocr-contexte-backend"
-version = "1.0.0"
+name = "doc-tr-plus-backend"
+version = "2.0.0"
 description = "API Django : OCR docTR (modèles ONNX) + structuration par LLM"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -10,6 +10,8 @@ dependencies = [
     "pillow>=11",
     "pypdfium2>=4.30",
     "groq>=1.0,<2",
+    "redis>=5",
+    "cryptography>=44",
 ]
 
 [tool.uv]
@@ -19,3 +21,14 @@ package = false
 # les modèles sont téléchargés au build et embarqués dans la fonction.
 [tool.vercel.scripts]
 build = "python telecharger_modeles.py"
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S", "UP"]
+ignore = ["S310"]
+
+[tool.ruff.lint.per-file-ignores]
+"pipeline/llm.py" = ["E501"]
+"tests/*" = ["S101", "S105", "S106"]

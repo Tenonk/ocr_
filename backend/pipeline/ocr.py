@@ -5,6 +5,7 @@ reconnaissance crnn_vgg16_bn), exécutés avec onnxruntime pour tenir dans une
 fonction Vercel. Pré/post-traitements adaptés de docTR et OnnxTR (Mindee,
 Felix Dittrich, licence Apache 2.0).
 """
+
 import math
 from functools import lru_cache
 from pathlib import Path
@@ -60,7 +61,7 @@ def _composantes(masque):
         debuts = np.flatnonzero(bords[y] == 1).tolist()
         fins = np.flatnonzero(bords[y] == -1).tolist()
         courants, j = [], 0
-        for a, b in zip(debuts, fins):
+        for a, b in zip(debuts, fins, strict=False):
             i = len(parent)
             parent.append(i)
             boites.append([a, y, b, y + 1])
@@ -81,9 +82,9 @@ def _composantes(masque):
 
 def _detecter(image):
     """Renvoie les boîtes des mots, en pixels de l'image d'origine."""
-    l, h = image.size
-    echelle = DET_TAILLE / max(l, h)
-    nl, nh = max(1, round(l * echelle)), max(1, round(h * echelle))
+    largeur, hauteur = image.size
+    echelle = DET_TAILLE / max(largeur, hauteur)
+    nl, nh = max(1, round(largeur * echelle)), max(1, round(hauteur * echelle))
     dx, dy = (DET_TAILLE - nl) // 2, (DET_TAILLE - nh) // 2
     toile = Image.new("RGB", (DET_TAILLE, DET_TAILLE))
     toile.paste(image.resize((nl, nh), Image.Resampling.BILINEAR), (dx, dy))
@@ -104,8 +105,8 @@ def _detecter(image):
         boite = (
             max(0, math.floor((x0 - d - dx) / echelle)),
             max(0, math.floor((y0 - d - dy) / echelle)),
-            min(l, math.ceil((x1 + d - dx) / echelle)),
-            min(h, math.ceil((y1 + d - dy) / echelle)),
+            min(largeur, math.ceil((x1 + d - dx) / echelle)),
+            min(hauteur, math.ceil((y1 + d - dy) / echelle)),
         )
         if boite[2] - boite[0] > 1 and boite[3] - boite[1] > 1:
             boites.append(boite)
@@ -127,7 +128,7 @@ def _lire(vignettes):
         logits = reco.run(None, {"input": _normaliser(lot, RECO_MOYENNE, RECO_ECART)})[0]
         exp = np.exp(logits - logits.max(axis=-1, keepdims=True))
         probas = exp.max(axis=-1) / exp.sum(axis=-1)
-        for chemin, p in zip(logits.argmax(axis=-1), probas):
+        for chemin, p in zip(logits.argmax(axis=-1), probas, strict=False):
             debuts = np.flatnonzero(np.r_[True, chemin[1:] != chemin[:-1]])
             lettres, scores = chemin[debuts], np.maximum.reduceat(p, debuts)
             garde = lettres != vide
@@ -141,7 +142,7 @@ def _fusionner(a, b, attendu):
     tailles = sorted(range(1, min(len(a), len(b)) + 1), key=lambda n: abs(n - attendu))
     for tolerance in (0, 1):  # exact d'abord, puis une lettre d'écart
         for n in tailles:
-            ecarts = sum(x != y for x, y in zip(a[-n:], b[:n]))
+            ecarts = sum(x != y for x, y in zip(a[-n:], b[:n], strict=False))
             if ecarts <= tolerance and n > 2 * tolerance:
                 moitie = n // 2  # au bord d'une découpe, la lecture est moins sûre
                 return a[: len(a) - moitie] + b[n - moitie :]
@@ -184,7 +185,10 @@ def _en_lignes(mots):
     if not mots:
         return []
     mediane = float(np.median([m["boite"][3] - m["boite"][1] for m in mots]))
-    centre = lambda m: (m["boite"][1] + m["boite"][3]) / 2
+
+    def centre(m):
+        return (m["boite"][1] + m["boite"][3]) / 2
+
     lignes = []
     for mot in sorted(mots, key=centre):
         meilleure, ecart_min = None, mediane / 2
@@ -206,14 +210,10 @@ def extraire_page(image):
     """OCR d'une image RGB : lignes de mots, boîtes relatives (0 à 1)."""
     boites = _detecter(image)
     lus = _reconnaitre(image, boites) if boites else []
-    mots = [
-        {"texte": t, "confiance": round(c, 3), "boite": b}
-        for b, (t, c) in zip(boites, lus)
-        if t
-    ]
+    mots = [{"texte": t, "confiance": round(c, 3), "boite": b} for b, (t, c) in zip(boites, lus, strict=False) if t]
     lignes = _en_lignes(mots)
-    l, h = image.size
+    largeur, hauteur = image.size
     for mot in mots:
         x0, y0, x1, y1 = mot["boite"]
-        mot["boite"] = [round(x0 / l, 5), round(y0 / h, 5), round(x1 / l, 5), round(y1 / h, 5)]
+        mot["boite"] = [round(x0 / largeur, 5), round(y0 / hauteur, 5), round(x1 / largeur, 5), round(y1 / hauteur, 5)]
     return lignes
