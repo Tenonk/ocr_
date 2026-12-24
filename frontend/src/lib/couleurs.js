@@ -12,6 +12,22 @@ const decouper = (texte) =>
 
 export const couleurDe = (index) => `fluo-${index % NB_COULEURS}`
 
+// Positions des mots de la ligne qui portent la valeur. La plus longue suite
+// commune est préférée : dans « 1 Alloco 1 000 », « 1 000 » ne marque pas la quantité.
+function reperer(valeur, mots) {
+  const morceaux = mots.flatMap((mot, i) => decouper(mot.texte).map((texte) => ({ texte, i })))
+  let suite = []
+  morceaux.forEach((_, debut) => {
+    valeur.forEach((_, depart) => {
+      let n = 0
+      while (depart + n < valeur.length && morceaux[debut + n]?.texte === valeur[depart + n]) n++
+      if (n > suite.length) suite = morceaux.slice(debut, debut + n)
+    })
+  })
+  const trouves = suite.length > 1 ? suite : morceaux.filter((m) => valeur.includes(m.texte))
+  return [...new Set(trouves.map((m) => m.i))]
+}
+
 /**
  * Renvoie `mots` : { "ligne-position": index du champ } et `douteux` : les champs
  * dont au moins un mot a été lu avec peu de certitude.
@@ -24,15 +40,12 @@ export function relier(champs, pages) {
   const douteux = new Set()
   champs.forEach((champ, index) => {
     if (champ.valeur === null) return
-    const valeur = new Set(decouper(champ.valeur))
+    const valeur = decouper(champ.valeur)
     for (const numero of champ.lignes) {
       const ligne = lignes.get(numero)
       if (!ligne) continue
       const positions = ligne.mots.map((_, i) => i)
-      const exacts = positions.filter((i) => {
-        const morceaux = decouper(ligne.mots[i].texte)
-        return morceaux.length > 0 && morceaux.some((m) => valeur.has(m))
-      })
+      const exacts = reperer(valeur, ligne.mots)
       for (const i of exacts.length ? exacts : positions) mots[`${numero}-${i}`] ??= index
       if (exacts.some((i) => ligne.mots[i].confiance < SEUIL_CONFIANCE)) douteux.add(index)
     }
